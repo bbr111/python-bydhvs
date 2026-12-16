@@ -156,6 +156,98 @@ class TestPollErrors(PollTestCase):
         self.assertEqual(self.fake.received, EXPECTED_SEQUENCE)
 
 
+class TestFiveModulesState13(PollTestCase):
+    """MikeRaich's case: 5-module HVS (160 cells), timeout in state 13.
+
+    A poll of a battery with more than 128 cells reads the cells in two
+    passes. State 2 reads the serial number and creates a fresh, empty
+    tower entry; the first pass (states 7-10) fills cells 1-128 and the
+    first 128 balancing bits. If the second poll fails in state 13, the
+    second pass (states 14-15) never runs, so without the fix get_data()
+    would show only 128 cells and a 128-bit balancing mask.
+    """
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        # Turn the simulated battery into a 1-tower HVS with 5 modules.
+        self.fake.modules = 5
+
+    def assert_complete_160_cell_data(self):
+        """get_data() holds all 160 cells, 60 temperatures, 160 bits."""
+        data = self.battery.get_data()
+        self.assertEqual(data["modules"], 5)
+        self.assertEqual(data["number_of_cells"], 160)
+        self.assertEqual(data["number_of_temperatures"], 60)
+        tower = data["tower_attributes"][0]
+        self.assertEqual(
+            tower["cell_voltages"], [3300 + i for i in range(160)]
+        )
+        self.assertEqual(len(tower["cell_temperatures"]), 60)
+        # 160 balancing bits = 20 bytes = 40 hex characters
+        self.assertEqual(len(tower["balancing_status"]), 40)
+        self.assertEqual(tower["balancing_count"], 4)
+
+    def fail_next_poll_in_state_13(self):
+        """Make the next poll time out in state 13.
+
+        read_measurement_status is used in state 6 and again in state 13.
+        The first one must be answered, the second one and its retry
+        must not. "answer" is no known fault, so the fake battery
+        answers normally and just uses up one entry of the list.
+        """
+        self.fake.add_fault("read_measurement_status", "answer")  # state 6
+        self.fake.add_fault("read_measurement_status", "drop")  # state 13
+        self.fake.add_fault("read_measurement_status", "drop")  # its retry
+
+    async def test_full_poll_reads_states_2_to_15(self):
+        await self.battery.poll()
+        self.assertEqual(self.battery.state_action_list, list(range(2, 16)))
+        self.assert_complete_160_cell_data()
+
+    async def test_timeout_in_state_13_keeps_last_complete_data(self):
+        await self.battery.poll()
+        self.assert_complete_160_cell_data()
+
+        self.fail_next_poll_in_state_13()
+        self.fake.received.clear()
+        with self.assertRaises(BYDHVSTimeoutError) as ctx:
+            await self.battery.poll()
+        self.assertIn("state 13", str(ctx.exception))
+        # The poll got through the first pass and the switch to the
+        # second pass, then stopped at the measurement status of
+        # state 13, which was sent twice (original and retry).
+        self.assertEqual(
+            self.fake.received[-3:],
+            ["start_measure_box_1", "read_measurement_status",
+             "read_measurement_status"],
+        )
+        self.assertEqual(
+            self.fake.received.count("read_measurement_status"), 3
+        )
+
+        # All 160 cells and the 160-bit balancing mask are still there.
+        self.assert_complete_160_cell_data()
+
+    async def test_next_poll_after_timeout_succeeds_again(self):
+        await self.battery.poll()
+        self.fail_next_poll_in_state_13()
+        with self.assertRaises(BYDHVSTimeoutError):
+            await self.battery.poll()
+
+        await self.battery.poll()  # battery answers again
+        self.assert_complete_160_cell_data()
+        self.assertFalse(self.battery._poll_running)
+
+    async def test_failed_first_poll_keeps_initial_values(self):
+        self.fail_next_poll_in_state_13()
+        with self.assertRaises(BYDHVSTimeoutError):
+            await self.battery.poll()
+        data = self.battery.get_data()
+        self.assertEqual(data["serial_number"], "")
+        self.assertEqual(data["tower_attributes"], [])
+        self.assertEqual(data["number_of_cells"], 0)
+
+
 class TestStartMeasureRequest(unittest.TestCase):
     """The 'start measurement' write exists for towers 1-3 only."""
 

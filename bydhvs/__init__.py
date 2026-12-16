@@ -7,6 +7,7 @@ data for use in Home Assistant.
 """
 
 import asyncio
+import copy
 import logging
 from dataclasses import dataclass
 from enum import Enum
@@ -941,6 +942,27 @@ class BYDHVS:
         await self._close()
         return False
 
+    def _snapshot_data(self) -> Dict[str, any]:
+        """Return a deep copy of all collected battery data.
+
+        All collected values are stored in attributes without a leading
+        underscore (hvs_soc, tower_attributes, ...), plus the battery
+        configuration. Connection and polling state (_reader, _state,
+        _poll_running, ...) is not part of the snapshot.
+        """
+        snapshot = {
+            name: value
+            for name, value in self.__dict__.items()
+            if not name.startswith('_')
+        }
+        snapshot['_battery_config'] = self._battery_config
+        return copy.deepcopy(snapshot)
+
+    def _restore_data(self, snapshot: Dict[str, any]) -> None:
+        """Put back the data saved by _snapshot_data()."""
+        for name, value in snapshot.items():
+            setattr(self, name, value)
+
     async def poll(self) -> None:
         """Perform a polling cycle to retrieve data from the battery.
 
@@ -960,15 +982,20 @@ class BYDHVS:
 
         Note:
             Call get_data() after a successful poll() to retrieve the data.
-            poll() only returns normally if ALL steps succeeded. After an
-            exception, get_data() can contain a mix of values from this
-            and the previous poll and should not be used.
+            poll() only returns normally if ALL steps succeeded. If it
+            raises an exception, the data of the last complete poll is
+            kept, so get_data() never returns a mix of old and new values
+            (e.g. only 128 of 160 cells). If no poll succeeded yet,
+            get_data() still returns the initial empty values.
             (Up to 0.4.14, poll() returned normally even if a step failed.)
         """
         if self._poll_running:
             # A previous poll stays active until its socket has been closed.
             raise BYDHVSError("poll() is already running")
         self._poll_running = True
+        # Keep the data of the last complete poll, so it can be restored
+        # if this poll fails halfway (see the finally block).
+        previous_data = self._snapshot_data()
         self._state = 1
         self.current_tower = 0
         self.state_action_list = []
@@ -1032,6 +1059,10 @@ class BYDHVS:
                         asyncio.IncompleteReadError, asyncio.CancelledError) as e:
                     _LOGGER.debug("Error closing connection: %s", e)
             finally:
+                if not self._poll_complete:
+                    # The poll failed: throw away the partly updated
+                    # values and keep the last complete data.
+                    self._restore_data(previous_data)
                 self._state = 0
                 self._poll_running = False
 

@@ -40,9 +40,10 @@ new values. Otherwise it raises one of these exceptions (all derive from
 | ``BYDHVSProtocolError`` | Invalid answer (CRC, Modbus exception, wrong length); subclass of ``BYDHVSConnectionError`` |
 | ``BYDHVSError`` | Other problems, e.g. ``poll()`` already running, more than 3 towers |
 
-After an exception, do not use ``get_data()``: it can contain a mix of old
-and new values. Up to version 0.4.14, ``poll()`` returned normally even if a
-step failed.
+If ``poll()`` raises an exception, ``get_data()`` still returns the data of
+the last complete poll (or the initial empty values, if no poll succeeded
+yet). It never returns a mix of old and new values. Up to version 0.4.14,
+``poll()`` returned normally even if a step failed.
 
 A missing or broken answer to a read request that returns the same data
 every time (serial number, status, battery info, measurement status) is
