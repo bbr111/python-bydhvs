@@ -658,7 +658,8 @@ class BYDHVS:
         if len(data) < self.PACKET5_MIN_LENGTH:
             _LOGGER.warning(
                 "Packet 5 too short for tower %d (len=%d): %s",
-                tower_number, len(data), data.hex()
+                # Log towers counted from 1 (tower_number is a 0-based index).
+                tower_number + 1, len(data), data.hex()
             )
             return  # Skip parsing if data is too short
 
@@ -762,7 +763,8 @@ class BYDHVS:
             _LOGGER.debug(
                 "Tower %d: first-pass balancing status missing, not "
                 "appending second-pass flags",
-                tower_number,
+                # Log towers counted from 1 (tower_number is a 0-based index).
+                tower_number + 1,
             )
 
         tower['cell_voltages'].extend([
@@ -866,7 +868,8 @@ class BYDHVS:
                 "Response in %s for tower %d does not match the request "
                 "(request=%s, response length=%d)",
                 state_name,
-                self.current_tower,
+                # Log towers counted from 1, like the exception messages.
+                self.current_tower + 1,
                 request.hex(),
                 len(data),
             )
@@ -878,7 +881,8 @@ class BYDHVS:
                 "Modbus exception response in %s for tower %d "
                 "(exception=0x%02X, len=%d)",
                 state_name,
-                self.current_tower,
+                # Log towers counted from 1, like the exception messages.
+                self.current_tower + 1,
                 exception_code,
                 len(data),
             )
@@ -888,7 +892,8 @@ class BYDHVS:
             _LOGGER.error(
                 "Invalid CRC or malformed packet in %s for tower %d (len=%d)",
                 state_name,
-                self.current_tower,
+                # Log towers counted from 1, like the exception messages.
+                self.current_tower + 1,
                 len(data),
             )
         else:
@@ -1160,13 +1165,15 @@ class BYDHVS:
                 _LOGGER.warning(
                     "Tower %d parsed, but balancing_status missing "
                     "(keys: %s)",
-                    self.current_tower,
+                    # Log towers counted from 1, like the exception messages.
+                    self.current_tower + 1,
                     list(tower.keys())
                 )
             else:
                 _LOGGER.debug(
                     "Tower %d parsed successfully (balancing_status=%s)",
-                    self.current_tower,
+                    # Log towers counted from 1, like the exception messages.
+                    self.current_tower + 1,
                     tower['balancing_status']
                 )
             self._state = 8
