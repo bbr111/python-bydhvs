@@ -998,6 +998,10 @@ class BYDHVS:
             kept, so get_data() never returns a mix of old and new values
             (e.g. only 128 of 160 cells). If no poll succeeded yet,
             get_data() still returns the initial empty values.
+            The "last_successful_poll" key of get_data() (also the attribute
+            of the same name) is a timezone-aware datetime in UTC of the
+            last complete poll. It is None until the first poll succeeds
+            and stays unchanged when a poll fails.
             (Up to 0.4.14, poll() returned normally even if a step failed.)
         """
         if self._poll_running:

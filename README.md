@@ -45,6 +45,12 @@ the last complete poll (or the initial empty values, if no poll succeeded
 yet). It never returns a mix of old and new values. Up to version 0.4.14,
 ``poll()`` returned normally even if a step failed.
 
+`get_data()["last_successful_poll"]` (also available as the
+`last_successful_poll` attribute) tells when the returned data was read.
+It is a timezone-aware `datetime` in UTC, set only after a complete poll.
+It is `None` until the first poll succeeds and stays unchanged when a poll
+fails, so comparing it between calls shows whether the data is new.
+
 A missing or broken answer to a read request that returns the same data
 every time (serial number, status, battery info, measurement status) is
 retried once. Cell data reads and write requests are never repeated.
