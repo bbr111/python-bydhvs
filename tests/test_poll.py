@@ -21,7 +21,7 @@ class PollTestCase(unittest.IsolatedAsyncioTestCase):
         self.fake = FakeBattery()
         await self.fake.start()
         self.battery = BYDHVS("127.0.0.1", self.fake.port)
-        # Keep the tests fast: no 4 s measurement wait, short timeouts.
+        # Keep the tests fast: no 6 s measurement wait, short timeouts.
         self.battery.SLEEP_TIME = 0
         self.battery.READ_TIMEOUT = 0.3
         self.battery.CONNECT_TIMEOUT = 1
@@ -263,6 +263,12 @@ class TestStartMeasureRequest(unittest.TestCase):
             )
         battery.current_tower = 3
         self.assertIsNone(battery._start_measure_request())
+
+
+def test_default_measurement_wait():
+    """Give the BMS 6 s to finish a measurement (bbr111/byd_hvs#66)."""
+    # Tests override SLEEP_TIME on the instance, so check the class default.
+    assert BYDHVS.SLEEP_TIME == 6
 
 
 if __name__ == "__main__":

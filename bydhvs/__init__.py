@@ -126,7 +126,12 @@ class BYDHVS:
     MAX_CELLS = 160
     MAX_TEMPS = 64
     # Communication settings
-    SLEEP_TIME = 4
+    # Wait time in seconds after the start-measurement command, used only
+    # in states 5 and 12. 4 s occasionally was too short: the BMS returned
+    # Modbus exception 0x04 on the first cell read in state 7/14
+    # (see bbr111/byd_hvs#66). 6 s adds about 4 s per tower and poll
+    # (2 s for towers with only the first pass).
+    SLEEP_TIME = 6
     READ_TIMEOUT = 15
     CONNECT_TIMEOUT = 15
     BUFFER_SIZE = 1024  # unused since responses are read frame by frame
