@@ -10,6 +10,7 @@ import asyncio
 import copy
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional, Dict, List, Tuple
 
@@ -185,6 +186,11 @@ class BYDHVS:
         # The state machine can finish before socket cleanup does.
         self._poll_running = False
         self._last_receive_error: Optional[str] = None
+
+        # UTC time of the last complete poll; None until the first one succeeds.
+        # Public attributes are part of the snapshot, so a failed poll keeps
+        # the old timestamp together with the last complete data.
+        self.last_successful_poll: Optional[datetime] = None
 
         # Initialize battery parameters
         self.hvs_soc = 0
@@ -997,6 +1003,10 @@ class BYDHVS:
             kept, so get_data() never returns a mix of old and new values
             (e.g. only 128 of 160 cells). If no poll succeeded yet,
             get_data() still returns the initial empty values.
+            The "last_successful_poll" key of get_data() (also the attribute
+            of the same name) is a timezone-aware datetime in UTC of the
+            last complete poll. It is None until the first poll succeeds
+            and stays unchanged when a poll fails.
             (Up to 0.4.14, poll() returned normally even if a step failed.)
         """
         if self._poll_running:
@@ -1051,6 +1061,9 @@ class BYDHVS:
                 raise self._poll_error or BYDHVSError(
                     "Polling stopped before all data was read"
                 )
+
+            # Record when this poll finished, only after every step succeeded.
+            self.last_successful_poll = datetime.now(timezone.utc)
 
         except BYDHVSError:
             # Expected communication problem: the details were already
@@ -1316,4 +1329,5 @@ class BYDHVS:
             "number_of_temperatures": self.hvs_num_temps,
             "tower_attributes": self.tower_attributes,
             "state_action_list": self.state_action_list,
+            "last_successful_poll": self.last_successful_poll,
         }
