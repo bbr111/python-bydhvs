@@ -10,6 +10,7 @@ import asyncio
 import copy
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional, Dict, List, Tuple
 
@@ -180,6 +181,11 @@ class BYDHVS:
         # The state machine can finish before socket cleanup does.
         self._poll_running = False
         self._last_receive_error: Optional[str] = None
+
+        # UTC time of the last complete poll; None until the first one succeeds.
+        # Public attributes are part of the snapshot, so a failed poll keeps
+        # the old timestamp together with the last complete data.
+        self.last_successful_poll: Optional[datetime] = None
 
         # Initialize battery parameters
         self.hvs_soc = 0
@@ -1047,6 +1053,9 @@ class BYDHVS:
                     "Polling stopped before all data was read"
                 )
 
+            # Record when this poll finished, only after every step succeeded.
+            self.last_successful_poll = datetime.now(timezone.utc)
+
         except BYDHVSError:
             # Expected communication problem: the details were already
             # logged where it happened, and the caller gets the exception.
@@ -1311,4 +1320,5 @@ class BYDHVS:
             "number_of_temperatures": self.hvs_num_temps,
             "tower_attributes": self.tower_attributes,
             "state_action_list": self.state_action_list,
+            "last_successful_poll": self.last_successful_poll,
         }
